@@ -3,6 +3,7 @@ import json
 import os
 import re
 import subprocess
+import time
 import edge_tts
 import feedparser
 from google import genai
@@ -39,13 +40,23 @@ def generate_script(topic: str) -> dict:
       " (spoken narration only, no emojis or stage directions), image_query"
       " (2-3 simple English words for Wikimedia image search)."
   )
-  resp = client.models.generate_content(
-      model="gemini-3.5-flash-lite",
-      contents=prompt,
-      config={"response_mime_type": "application/json"},
-  )
-  parsed = json.loads(resp.text)
-  return parsed[0] if isinstance(parsed, list) else parsed
+  models = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]
+  last_err = None
+  for model_name in models:
+    for attempt in range(3):
+      try:
+        resp = client.models.generate_content(
+            model=model_name,
+            contents=prompt,
+            config={"response_mime_type": "application/json"},
+        )
+        parsed = json.loads(resp.text)
+        return parsed[0] if isinstance(parsed, list) else parsed
+      except Exception as e:
+        last_err = e
+        print(f"Retry {attempt + 1} failed on {model_name}: {e}")
+        time.sleep(5 * (attempt + 1))
+  raise last_err
 
 
 def download_bg_image(query: str, out_path: str = "bg.jpg") -> bool:
