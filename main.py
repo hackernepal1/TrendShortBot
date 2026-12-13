@@ -44,7 +44,11 @@ def generate_script(topic: str) -> dict:
       contents=prompt,
       config={"response_mime_type": "application/json"},
   )
-  return json.loads(resp.text)
+    parsed = json.loads(resp.text)
+  
+
+return parsed[0] if isinstance(parsed, list) else parsed
+
 
 
 def download_bg_image(query: str, out_path: str = "bg.jpg") -> bool:
