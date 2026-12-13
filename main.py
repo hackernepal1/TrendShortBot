@@ -44,7 +44,7 @@ def generate_script(topic: str) -> dict:
       contents=prompt,
       config={"response_mime_type": "application/json"},
   )
-    parsed = json.loads(resp.text)
+parsed = json.loads(resp.text)
   
 
 return parsed[0] if isinstance(parsed, list) else parsed
