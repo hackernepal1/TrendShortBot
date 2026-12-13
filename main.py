@@ -166,7 +166,7 @@ def upload_short(video_path: str, title: str, description: str):
           "categoryId": "22",
       },
       "status": {
-          "privacyStatus": "private",
+          "privacyStatus": "public",
           "selfDeclaredMadeForKids": False,
       },
   }
