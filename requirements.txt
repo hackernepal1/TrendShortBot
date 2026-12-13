@@ -1,0 +1,6 @@
+feedparser
+requests
+edge-tts
+google-genai
+google-api-python-client
+google-auth
