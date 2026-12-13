@@ -48,39 +48,42 @@ def generate_script(topic: str) -> dict:
   return parsed[0] if isinstance(parsed, list) else parsed
 
 
-
 def download_bg_image(query: str, out_path: str = "bg.jpg") -> bool:
   url = "https:" + "//commons." + "wikimedia" + ".org/w/api.php"
-  params = {
-      "action": "query",
-      "generator": "search",
-      "gsrsearch": f"{query} filetype:bitmap",
-      "gsrnamespace": 6,
-      "gsrlimit": 5,
-      "prop": "imageinfo",
-      "iiprop": "url|mime",
-      "iiurlwidth": 1080,
-      "format": "json",
+  headers = {
+      "User-Agent": "TrendShortsBot/1.0 (https:" + "//github.com)"
   }
-  headers = {"User-Agent": "TrendShortsBot/1.0 (contact@example.com)"}
-  try:
-    pages = (
-        requests.get(url, params=params, headers=headers, timeout=15)
-        .json()
-        .get("query", {})
-        .get("pages", {})
-    )
-    for page in pages.values():
-      info = page.get("imageinfo", [{}])[0]
-      img_url = info.get("thumburl") or info.get("url")
-      if img_url and info.get("mime", "").startswith("image/"):
-        img = requests.get(img_url, headers=headers, timeout=20)
-        if img.status_code == 200 and len(img.content) > 10000:
-          with open(out_path, "wb") as f:
-            f.write(img.content)
-          return True
-  except Exception:
-    pass
+  queries = [query, "landscape sky clouds", "city lights night"]
+  for q in queries:
+    params = {
+        "action": "query",
+        "generator": "search",
+        "gsrsearch": f"{q} filetype:bitmap",
+        "gsrnamespace": 6,
+        "gsrlimit": 8,
+        "prop": "imageinfo",
+        "iiprop": "url|mime",
+        "iiurlwidth": 1080,
+        "format": "json",
+    }
+    try:
+      res = requests.get(url, params=params, headers=headers, timeout=15)
+      pages = res.json().get("query", {}).get("pages", {})
+      for page in pages.values():
+        info = page.get("imageinfo", [{}])[0]
+        mime = info.get("mime", "")
+        if mime not in ("image/jpeg", "image/png"):
+          continue
+        img_url = info.get("thumburl") or info.get("url")
+        if img_url:
+          img = requests.get(img_url, headers=headers, timeout=20)
+          if img.status_code == 200 and len(img.content) > 15000:
+            with open(out_path, "wb") as f:
+              f.write(img.content)
+            print("BG downloaded for query:", q)
+            return True
+    except Exception as e:
+      print("BG fetch error:", q, e)
   return False
 
 
@@ -90,49 +93,56 @@ async def make_voice(text: str, out_audio: str = "voice.mp3"):
   await communicate.save(out_audio)
 
 
+def wrap_caption(text: str, width: int = 24, max_lines: int = 6) -> str:
+  words = text.replace("#Shorts", "").strip().split()
+  lines, cur = [], ""
+  for w in words:
+    if len(cur) + len(w) + 1 <= width:
+      cur = (cur + " " + w).strip()
+    else:
+      lines.append(cur)
+      cur = w
+    if len(lines) >= max_lines:
+      break
+  if cur and len(lines) < max_lines:
+    lines.append(cur)
+  return "\n".join(lines)
+
+
 def build_video(
-    has_bg: bool, audio_path: str = "voice.mp3", out_mp4: str = "short.mp4"
+    has_bg: bool,
+    caption_text: str = "",
+    audio_path: str = "voice.mp3",
+    out_mp4: str = "short.mp4",
 ):
+  with open("caption.txt", "w", encoding="utf-8") as f:
+    f.write(wrap_caption(caption_text))
+  font = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+  draw = (
+      f"drawtext=fontfile={font}:textfile=caption.txt"
+      ":fontcolor=white:fontsize=54:line_spacing=16"
+      ":box=1:boxcolor=black@0.55:boxborderw=24"
+      ":x=(w-text_w)/2:y=(h-text_h)/2"
+  )
   if has_bg:
+    vf = (
+        "scale=1200:2134:force_original_aspect_ratio=increase,"
+        "crop=1080:1920,"
+        "zoompan=z='min(zoom+0.0008,1.15)':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps=30,"
+        f"{draw},format=yuv420p"
+    )
     cmd = [
-        "ffmpeg",
-        "-y",
-        "-loop",
-        "1",
-        "-i",
-        "bg.jpg",
-        "-i",
-        audio_path,
-        "-vf",
-        (
-            "scale=1080:1920:force_original_aspect_ratio=increase,"
-            "crop=1080:1920,format=yuv420p"
-        ),
-        "-c:v",
-        "libx264",
-        "-c:a",
-        "aac",
-        "-shortest",
-        out_mp4,
+        "ffmpeg", "-y", "-loop", "1", "-i", "bg.jpg",
+        "-i", audio_path, "-vf", vf,
+        "-c:v", "libx264", "-c:a", "aac", "-shortest", out_mp4,
     ]
   else:
+    vf = f"{draw},format=yuv420p"
     cmd = [
-        "ffmpeg",
-        "-y",
-        "-f",
-        "lavfi",
-        "-i",
-        "color=c=#111827:s=1080x1920:r=30",
-        "-i",
-        audio_path,
-        "-vf",
-        "format=yuv420p",
-        "-c:v",
-        "libx264",
-        "-c:a",
-        "aac",
-        "-shortest",
-        out_mp4,
+        "ffmpeg", "-y", "-f", "lavfi",
+        "-i", "color=c=#1e293b:s=1080x1920:r=30",
+        "-i", audio_path, "-vf", vf,
+        "-c:v", "libx264", "-c:a", "aac", "-shortest", out_mp4,
     ]
   subprocess.run(cmd, check=True)
 
@@ -175,9 +185,10 @@ def main():
   data = generate_script(topic)
   has_bg = download_bg_image(data.get("image_query", topic))
   asyncio.run(make_voice(data["script"]))
-  build_video(has_bg)
+  build_video(has_bg, data["title"] + " - " + data["script"])
   upload_short("short.mp4", data["title"], data["description"])
 
 
 if __name__ == "__main__":
   main()
+  
